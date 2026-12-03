@@ -28,7 +28,7 @@ app.use('/auth', rateLimit({
 }), authRouter);
 
 // API kiểm tra trạng thái hệ thống
-app.get('/', (req, res) => {
+app.get(['/', '/health'], (req, res) => {
   res.json({
     message: 'Notes API - Cloud Computing',
     hostname: os.hostname(),
