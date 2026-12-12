@@ -3,6 +3,7 @@ const os = require('os');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
+const { register, metricsMiddleware } = require('./metrics');
 
 const notesRouter = require('./routes/notes');
 const authRouter = require('./routes/auth');
@@ -17,6 +18,7 @@ app.set('trust proxy', 1);
 
 // Thiết lập HTTP header bảo mật
 app.use(helmet());
+app.use(metricsMiddleware);
 
 // Giới hạn kích thước JSON
 app.use(express.json({ limit: '100kb' }));
@@ -28,13 +30,30 @@ app.use('/auth', rateLimit({
 }), authRouter);
 
 // API kiểm tra trạng thái hệ thống
-app.get(['/', '/health'], (req, res) => {
+app.get('/', (req, res) => {
   res.json({
     message: 'Notes API - Cloud Computing',
     hostname: os.hostname(),
     uptime: process.uptime()
   });
 });
+
+app.get('/health', (req, res) => {
+  const dbUp = mongoose.connection.readyState === 1;
+  res.status(dbUp ? 200 : 503).json({
+    status: dbUp ? 'ok' : 'degraded',
+    db: dbUp ? 'up' : 'down',
+    uptimeSec: Math.round(process.uptime()),
+    version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || 'local'
+  });
+});
+
+if (process.env.ENABLE_METRICS === 'true') {
+  app.get('/metrics', async (req, res) => {
+    res.set('Content-Type', register.contentType);
+    res.end(await register.metrics());
+  });
+}
 
 // API ghi chú
 app.use('/notes', notesRouter);
